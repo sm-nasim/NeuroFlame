@@ -5,8 +5,9 @@
 ![tests](https://github.com/sm-nasim/NeuroFlame/actions/workflows/tests.yml/badge.svg)
 
 <p align="center"><img src="figures/engine_start.gif" width="85%"></p>
-<p align="center"><em>Simulated start-up of a methane–oxygen rocket engine: the mixture ignites in the chamber,
-the hot gas (colour = temperature) is pushed through the throat, and a shock wave runs down the nozzle.</em></p>
+<p align="center"><em>Simulated start-up of a methane–oxygen rocket engine. (a) Gas temperature in the chamber and
+bell nozzle: the mixture ignites at the injector, burns across the chamber and the hot gas is pushed through the
+throat. (b) Pressure along the engine: the hybrid neural/exact method (red dashed) lies on top of the exact solution (black).</em></p>
 
 ## The idea in plain words
 
@@ -52,8 +53,9 @@ Everything (the exact chemistry solver, the neural network, and the engine-flow 
 | Active learning | error in uncertain regions cut from 500 K to **45 K** in three rounds |
 
 <p align="center"><img src="figures/conservation.png" width="48%"> <img src="figures/solver_profiles.png" width="48%"></p>
-<p align="center"><em>Left: the constrained network conserves atoms exactly, the standard one does not.
-Right: the engine start computed with exact, hybrid and neural-only chemistry.</em></p>
+<p align="center"><em>Left: (a) the constrained network conserves atoms to machine precision, the standard one does not;
+(b) as a result, the standard network predicts the wrong flame temperature after ignition.
+Right: temperature and pressure along the engine at three times, for exact, hybrid and neural-only chemistry.</em></p>
 
 ## What I learned (honest findings)
 
