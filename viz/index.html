@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How a methalox rocket engine starts — NeuroFlame</title>
+<style>
+  :root { --bg:#07070b; --fg:#ecebf2; --dim:#8d8b9c; --line:#2a2833; --accent:#c9a7ff; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:15px/1.45 ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif; }
+  main { max-width:980px; margin:0 auto; padding:28px 20px 60px; }
+  .kicker { display:flex; justify-content:space-between; font:600 11px/1 ui-monospace,Menlo,monospace; letter-spacing:.12em; color:var(--dim); text-transform:uppercase; border-bottom:1px solid var(--line); padding-bottom:8px; }
+  h1 { font:700 clamp(28px,5vw,46px)/1.05 Georgia,"Times New Roman",serif; margin:14px 0 4px; }
+  .sub { font-style:italic; color:var(--dim); margin:0 0 18px; font-family:Georgia,serif; }
+  .stage { position:relative; background:#000; border:1px solid var(--line); border-radius:6px; overflow:hidden; }
+  canvas { display:block; width:100%; }
+  #view { aspect-ratio: 16/7; }
+  .hud { display:flex; justify-content:space-between; align-items:baseline; padding:10px 2px 2px; font:600 13px ui-monospace,Menlo,monospace; color:var(--dim); }
+  .hud b { color:var(--fg); }
+  #caption { font-family:Georgia,serif; font-style:italic; font-size:18px; min-height:1.5em; margin:2px 2px 10px; }
+  .metrics { display:grid; grid-template-columns:repeat(4,1fr); gap:10px; border-top:1px solid var(--line); padding-top:10px; }
+  .m small { display:block; font:600 10px ui-monospace,Menlo,monospace; letter-spacing:.1em; color:var(--dim); text-transform:uppercase; }
+  .m span { font:600 26px ui-monospace,Menlo,monospace; }
+  .m em { font-style:normal; font-size:11px; color:var(--dim); margin-left:3px; }
+  #spark { height:56px; margin-top:6px; }
+  .controls { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:14px 0 6px; }
+  button, select { background:#15141c; color:var(--fg); border:1px solid var(--line); border-radius:4px; padding:6px 10px; font:inherit; font-size:13px; cursor:pointer; }
+  button[aria-pressed="true"] { border-color:var(--accent); color:var(--accent); }
+  input[type=range] { flex:1; min-width:160px; accent-color:var(--accent); }
+  .legend { display:flex; align-items:center; gap:8px; font:12px ui-monospace,Menlo,monospace; color:var(--dim); margin:6px 2px 0; }
+  .legend canvas { width:180px; height:10px; border-radius:2px; }
+  section { margin-top:34px; border-top:1px solid var(--line); padding-top:14px; }
+  h2 { font:700 22px Georgia,serif; margin:0 0 8px; }
+  table { border-collapse:collapse; width:100%; font-size:14px; }
+  td, th { border-bottom:1px solid var(--line); padding:6px 8px; text-align:left; }
+  th { color:var(--dim); font-weight:600; }
+  td.num { font-family:ui-monospace,Menlo,monospace; text-align:right; }
+  p, li { color:#cfcdd8; }
+  a { color:var(--accent); }
+  @media (max-width:640px){ .metrics{grid-template-columns:repeat(2,1fr);} }
+</style>
+</head>
+<body>
+<main>
+  <div class="kicker"><span>NeuroFlame · neural chemistry</span><span>Simulation</span></div>
+  <h1>How a methalox rocket engine starts</h1>
+  <p class="sub">simulated with a conservation-exact neural chemistry model on a GPU</p>
+
+  <div class="stage"><canvas id="view"></canvas></div>
+  <div class="hud"><span>T+ <b id="tplus">0.000</b> ms</span><span id="slow"></span></div>
+  <div id="caption"></div>
+  <div class="metrics">
+    <div class="m"><small>Thrust</small><span id="thrust">0</span><em>kN</em></div>
+    <div class="m"><small>Exit Mach</small><span id="mach">0.00</span></div>
+    <div class="m"><small>Peak temp</small><span id="tmax">0</span><em>K</em></div>
+    <div class="m"><small>Chamber P<sub>c</sub></small><span id="pc">0</span><em>bar</em></div>
+  </div>
+  <canvas id="spark"></canvas>
+
+  <div class="controls">
+    <button id="play" aria-pressed="true">Pause</button>
+    <input id="scrub" type="range" min="0" max="1" value="0" aria-label="time">
+    <select id="field" aria-label="field">
+      <option value="T">Temperature</option><option value="OH">OH radical (flame)</option>
+      <option value="Mach">Mach number</option><option value="p">Pressure</option>
+      <option value="CH4">Unburned CH₄</option>
+    </select>
+    <select id="run" aria-label="chemistry model"></select>
+  </div>
+  <div class="legend"><span id="lmin"></span><canvas id="lbar" width="180" height="10"></canvas><span id="lmax"></span></div>
+
+  <section>
+    <h2>What you are looking at</h2>
+    <p>A methane–oxygen rocket chamber and bell nozzle are simulated as quasi-one-dimensional reacting
+    compressible flow (34 species, 215 reactions, GRI-Mech 3.0 without nitrogen). An igniter at the injector
+    face lights a 20-bar stoichiometric charge. The flame transitions to a detonation, crosses the chamber,
+    and drives a starting shock through the throat and down the bell. The 1-D solution is drawn revolved
+    around the nozzle axis.</p>
+    <p>The chemistry, normally the most expensive part of a combustion simulation, is computed by a
+    neural network that conserves element mass and energy <i>exactly</i> by construction. A 5-member
+    ensemble estimates its own uncertainty, and the few cells where it is unsure are handed to an exact stiff
+    solver (<i>hybrid</i> mode).</p>
+  </section>
+  <section>
+    <h2>Results</h2>
+    <table id="results"><tr><th>Metric</th><th>Constrained NN (ours)</th><th>Plain MLP</th></tr></table>
+    <p id="runinfo"></p>
+    <p>Code: <a href="https://github.com/sm-nasim/NeuroFlame">NeuroFlame on GitHub</a> · MIT license · built with JAX and Cantera.</p>
+  </section>
+</main>
+<script src="data.js"></script>
+<script>
+const SIM = window.SIM, runs = SIM.runs;
+const $ = id => document.getElementById(id);
+const view = $("view"), ctx = view.getContext("2d"), spark = $("spark"), sctx = spark.getContext("2d");
+let run = runs[0], frame = 0, playing = true, field = "T", acc = 0;
+
+const RANGES = { T:[300,4300,"K"], OH:[0,0.12,""], Mach:[0,4.5,""], p:[0,250,"bar"], CH4:[0,0.2,""] };
+// Perceptual "flame" ramp: black -> deep violet -> magenta -> amber -> white
+const STOPS = [[0,[5,4,12]],[.25,[60,20,120]],[.5,[170,60,190]],[.72,[240,140,110]],[.9,[255,215,150]],[1,[255,255,245]]];
+function ramp(v){ v=Math.max(0,Math.min(1,v)); for(let i=1;i<STOPS.length;i++){ if(v<=STOPS[i][0]){ const [a,ca]=STOPS[i-1],[b,cb]=STOPS[i],f=(v-a)/(b-a); return ca.map((c,k)=>Math.round(c+(cb[k]-c)*f)); } } return STOPS[STOPS.length-1][1]; }
+
+function captionFor(tus, d){
+  const pc = d.pc_bar, Me = d.exitMach;
+  if (tus < 15) return "The igniter fires at the injector face.";
+  const front = frontX(d);
+  if (front < 0.30) return "The flame becomes a detonation and tears across the chamber.";
+  if (front < 0.40) return "The wave squeezes through the throat.";
+  if (front < 0.78) return "A shock front races down the bell.";
+  return Me > 1 ? "The nozzle flow starts: supersonic exhaust." : "Hot gas reaches the nozzle exit.";
+}
+function frontX(d){ const T = run.T[frame]; let xf = 0; for(let i=0;i<T.length;i++) if(T[i]>1500) xf = run.x[i]; return xf; }
+
+function resize(){
+  for (const c of [view, spark]) { const r = c.getBoundingClientRect(); c.width = r.width*devicePixelRatio; c.height = r.height*devicePixelRatio; }
+  draw();
+}
+function draw(){
+  const W = view.width, H = view.height, x = run.x, R = run.R, n = x.length;
+  const L = x[n-1] + (x[1]-x[0])/2, Rmax = Math.max(...R);
+  const sx = (W*0.92)/L, ox = W*0.04, cy = H/2, sy = (H*0.44)/Rmax;
+  ctx.fillStyle = "#000"; ctx.fillRect(0,0,W,H);
+  const vals = run[field][frame], [lo,hi] = RANGES[field];
+  const dxp = (x[1]-x[0])*sx + 1;
+  for (let i=0;i<n;i++){
+    const v = (vals[i]-lo)/(hi-lo), r = R[i]*sy, X = ox + x[i]*sx - dxp/2;
+    const g = ctx.createLinearGradient(0, cy-r, 0, cy+r);
+    const c = ramp(v), cdark = c.map(k=>Math.round(k*0.45));
+    g.addColorStop(0, `rgb(${cdark})`); g.addColorStop(0.5, `rgb(${c})`); g.addColorStop(1, `rgb(${cdark})`);
+    ctx.fillStyle = g; ctx.fillRect(X, cy-r, dxp, 2*r);
+  }
+  // walls
+  ctx.strokeStyle = "#d9d6e6"; ctx.lineWidth = 2*devicePixelRatio;
+  for (const s of [-1,1]) { ctx.beginPath(); for(let i=0;i<n;i++){ const X=ox+x[i]*sx, Y=cy+s*R[i]*sy; i?ctx.lineTo(X,Y):ctx.moveTo(X,Y);} ctx.stroke(); }
+  ctx.beginPath(); ctx.moveTo(ox, cy-R[0]*sy); ctx.lineTo(ox, cy+R[0]*sy); ctx.stroke();
+  // HUD
+  const tus = run.t_us[frame];
+  $("tplus").textContent = (tus/1000).toFixed(3);
+  $("thrust").textContent = Math.max(0, run.thrust_kN[frame]).toFixed(0);
+  $("mach").textContent = run.exitMach[frame].toFixed(2);
+  $("tmax").textContent = Math.max(...run.T[frame]).toFixed(0);
+  $("pc").textContent = run.pc_bar[frame].toFixed(1);
+  $("caption").textContent = captionFor(tus, {pc_bar:run.pc_bar[frame], exitMach:run.exitMach[frame]});
+  $("scrub").value = frame;
+  drawSpark();
+}
+function drawSpark(){
+  const W = spark.width, H = spark.height, y = run.pc_bar, n = y.length, m = Math.max(...y)*1.05;
+  sctx.clearRect(0,0,W,H);
+  sctx.strokeStyle = "#4a4658"; sctx.lineWidth = devicePixelRatio; sctx.beginPath();
+  y.forEach((v,i)=>{ const X=i/(n-1)*W, Y=H-v/m*H; i?sctx.lineTo(X,Y):sctx.moveTo(X,Y); }); sctx.stroke();
+  sctx.strokeStyle = "#c9a7ff"; sctx.lineWidth = 2*devicePixelRatio; sctx.beginPath();
+  for(let i=0;i<=frame;i++){ const X=i/(n-1)*W, Y=H-y[i]/m*H; i?sctx.lineTo(X,Y):sctx.moveTo(X,Y); } sctx.stroke();
+  sctx.fillStyle = "#8d8b9c"; sctx.font = `${10*devicePixelRatio}px ui-monospace,monospace`;
+  sctx.fillText("chamber pressure", 4*devicePixelRatio, 12*devicePixelRatio);
+}
+function legend(){
+  const c = $("lbar"), g = c.getContext("2d");
+  for (let i=0;i<c.width;i++){ g.fillStyle = `rgb(${ramp(i/(c.width-1))})`; g.fillRect(i,0,1,c.height); }
+  const [lo,hi,u] = RANGES[field]; $("lmin").textContent = lo+" "+u; $("lmax").textContent = hi+" "+u;
+}
+function tick(ts){
+  if (playing){ acc++; if (acc % 2 === 0){ frame = (frame+1) % run.t_us.length; draw(); } }
+  requestAnimationFrame(tick);
+}
+function setRun(i){
+  run = runs[i]; frame = Math.min(frame, run.t_us.length-1); $("scrub").max = run.t_us.length-1;
+  const dtReal = (run.t_us[1]-run.t_us[0])*1e-6*30;   // 30 frames/s of sim time
+  $("slow").textContent = `${Math.round(1/dtReal).toLocaleString()}× slower than real time`;
+  $("runinfo").textContent = runs.map(r => `${r.mode}: ${r.wall_s.toFixed(1)} s GPU wall time for ${r.t_us[r.t_us.length-1].toFixed(0)} µs, ${r.N} cells`).join(" · ");
+  draw();
+}
+runs.forEach((r,i)=>{ const o=document.createElement("option"); o.value=i; o.textContent = r.mode + " chemistry"; $("run").appendChild(o); });
+$("run").onchange = e => setRun(+e.target.value);
+$("field").onchange = e => { field = e.target.value; legend(); draw(); };
+$("play").onclick = () => { playing = !playing; $("play").textContent = playing?"Pause":"Play"; $("play").setAttribute("aria-pressed", playing); };
+$("scrub").oninput = e => { frame = +e.target.value; draw(); };
+if (SIM.eval){
+  const e = SIM.eval, fmt = v => Math.abs(v) < 1e-3 || Math.abs(v) > 1e4 ? v.toExponential(1) : v.toFixed(3);
+  const rows = [["Element mass error (1 step)","element_mass_error_max"],["Element drift (60-step rollout)","rollout_drift_element_max"],
+    ["Energy error (1 step, rel.)","enthalpy_rel_error_max"],["Rollout temperature RMSE [K]","rollout_T_RMSE_K"],
+    ["Final temperature error [K]","rollout_final_T_err_K"],["Uncertainty–error correlation","uncertainty_vs_error_corr"]];
+  for (const [label,k] of rows){ const tr=document.createElement("tr"); tr.innerHTML=`<td>${label}</td><td class="num">${fmt(e.constrained[k])}</td><td class="num">${fmt(e.plain[k])}</td>`; $("results").appendChild(tr); }
+  if (e.speed){ const tr=document.createElement("tr"); tr.innerHTML=`<td>Speed-up vs exact GPU chemistry</td><td class="num">${Math.round(e.speed.speedup).toLocaleString()}×</td><td class="num">—</td>`; $("results").appendChild(tr); }
+}
+window.addEventListener("resize", resize);
+setRun(0); legend(); resize(); requestAnimationFrame(tick);
+</script>
+</body>
+</html>

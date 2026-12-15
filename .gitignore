@@ -1,0 +1,17 @@
+.venv/
+__pycache__/
+*.npz
+*.pkl
+results/*.log
+results/overnight/logs/
+results/overnight/done/
+results/overnight/queue.log
+data/al/
+*.pkl.*
+data/ch4_o2.yaml
+results/
+viz/data.js
+figures/*
+!figures/engine_start.gif
+!figures/conservation.png
+!figures/solver_profiles.png
